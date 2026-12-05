@@ -15,10 +15,10 @@ from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_v
 IATA = r"^[A-Z]{3}$"
 MAX_WINDOW_DAYS = 14
 
-LocationCode = Annotated[str, BeforeValidator(_normalise_code), Field(pattern=IATA)]
-
 def _normalise_code(value: object) -> object:
     return value.strip().upper() if isinstance(value, str) else value
+
+LocationCode = Annotated[str, BeforeValidator(_normalise_code), Field(pattern=IATA)]
 
 
 class BaggageNeed(str, Enum):

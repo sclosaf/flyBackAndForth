@@ -6,6 +6,7 @@ Cache hits do not count.
 """
 from __future__ import annotations
 
+
 class BudgetExceeded(RuntimeError):
     pass
 

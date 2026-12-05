@@ -29,7 +29,7 @@ What you can ask:
 
 ```
             ┌────────────────┐   structured output (Pydantic)
- user text ─▶ parse_request  │── LLM: OpenAI or local Ollama
+ user text ─▶ parse_request  │── LLM: Gemini, OpenAI or local Ollama
             └───────┬────────┘
             ┌───────▼────────┐   code, not the LLM: expands metro codes, checks every
             │ plan_searches  │   airport exists, builds airports × days, caps searches
@@ -61,7 +61,7 @@ What you can ask:
 ## Setup
 
 ```bash
-uv venv && uv pip install -e ".[dev]"      # add ",local" for Ollama
+uv venv && uv pip install -e ".[dev,gemini]"   # or ",local" for Ollama
 cp .env.example .env                       # fill in the keys
 pytest                                     # runs fully offline
 ```
@@ -84,7 +84,13 @@ flyBackAndForth --prune 90                        # delete runs older than 90 da
 ```
 
 Run with real data: set `FLY_BACK_AND_FORTH_PROVIDER=serpapi`, `SERPAPI_API_KEY` and an LLM
-(`OPENAI_API_KEY`, or `FLY_BACK_AND_FORTH_MODEL=ollama:llama3.1` with Ollama running).
+(`GOOGLE_API_KEY` with the default Gemini model, `OPENAI_API_KEY` with `openai:<model>`,
+or `FLY_BACK_AND_FORTH_MODEL=ollama:llama3.1` with Ollama running). A plain-language request:
+
+```bash
+flyBackAndForth "Stockholm to Venice the week before Christmas, direct only, under 150 euro"
+```
+
 Each airport pair × day is one search: `STO -> VCE` over 7 days is 21 searches, so keep
 `FLY_BACK_AND_FORTH_MAX_SEARCHES` in mind (SerpApi free plan: 250 searches/month).
 When the plan is cut, the earliest days are searched completely first.

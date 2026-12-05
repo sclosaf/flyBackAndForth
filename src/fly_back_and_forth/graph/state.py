@@ -7,6 +7,7 @@ from typing import Annotated, TypedDict
 
 from fly_back_and_forth.models import FlightOption, RankedOption, SearchQuery, TripRequest
 
+
 class AgentState(TypedDict, total=False):
     run_id: int
     user_input: str

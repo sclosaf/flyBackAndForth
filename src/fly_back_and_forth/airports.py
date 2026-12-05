@@ -6,8 +6,11 @@ burning API quota on a search that cannot return anything.
 """
 
 from __future__ import annotations
+
 from functools import cache
+
 import airportsdata
+
 
 @cache
 def known_airports() -> dict[str, dict]:
@@ -15,8 +18,8 @@ def known_airports() -> dict[str, dict]:
 
 def unknown_airports(codes: list[str]) -> list[str]:
     known = known_airports()
-    return [c for c in codes if c is not in known]
+    return [c for c in codes if c not in known]
 
 def airport_name(code: str) -> str:
-    into = known_airports().get(code)
+    info = known_airports().get(code)
     return f"{info['name']} ({info['city']}, {info['country']})" if info else code

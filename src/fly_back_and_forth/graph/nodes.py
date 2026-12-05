@@ -5,6 +5,7 @@ import logging
 from datetime import timedelta
 from itertools import product
 
+from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
 from pydantic import ValidationError
 
@@ -47,8 +48,11 @@ def make_parse_request(llm: BaseChatModel, cfg: SearchConfig):
         )
         try:
             request = structured.invoke(prompt)
-        except ValidationError as exc:
+        except (ValidationError, OutputParserException) as exc:
             return {"request": None, "errors": [f"could not understand the request: {exc}"]}
+        if request is None:
+            return {"request": None, "errors": ["could not understand the request: "
+                                                "the model returned no structured answer"]}
         return {"request": request}
 
     return parse_request

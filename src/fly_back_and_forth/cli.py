@@ -8,11 +8,13 @@ from collections import Counter
 from datetime import date, timedelta
 
 from fly_back_and_forth.app import run_agent
-from fly_back_and_forth.config import PROJECT_ROOT, Settings, load_search_config
+from fly_back_and_forth.config import PROJECT_ROOT, Settings, load_env_file, load_search_config
+from fly_back_and_forth.llm import LLMConfigError, make_llm
 from fly_back_and_forth.models import Optimize, RankedOption, TripRequest
 from fly_back_and_forth.storage import FlightStore
 from fly_back_and_forth.tools.budget import SearchBudget
 from fly_back_and_forth.tools.flights import make_provider
+
 
 def format_option(i: int, o: RankedOption) -> str:
     f = o.flight
@@ -66,6 +68,7 @@ def main(argv: list[str] | None = None) -> None:
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING)
 
+    load_env_file()
     settings = Settings()
     store = FlightStore(settings.db_path)
 
@@ -91,11 +94,13 @@ def main(argv: list[str] | None = None) -> None:
         kwargs["request"] = TripRequest(origins=args.origin.split(","), destinations=args.destination.split(","), earliest_departure=args.earliest, latest_departure=args.latest, max_price_eur=args.max_price, max_stops=args.max_stops, optimize=args.optimize)
 
     elif args.request:
-        from langchain.chat_models import init_chat_model
-        kawrgs["user_input"] = args.request
-        kwargs["llm"] = init_chat_model(settings.fly_back_and_forth_model, temperature=0)
+        try:
+            kwargs["llm"] = make_llm(settings.fly_back_and_forth_model)
+        except LLMConfigError as exc:
+            p.error(str(exc))
+        kwargs["user_input"] = args.request
     else:
-        p.error("give a request in plain language, or --origin, --destination and --form")
+        p.error("give a request in plain language, or --origin, --destination and --from")
 
     out = run_agent(provider=provider, store=store, cfg=cfg, budget=budget, cache_ttl=timedelta(hours=settings.fly_back_and_forth_cache_ttl_hours), today=date.today(), refresh=args.refresh, **kwargs)
 

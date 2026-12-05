@@ -11,11 +11,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-PROJECT_ROOT = _find_project_root()
-DB_FILENAME = "flyBackAndForth.sqlite"
 
 def _find_project_root() -> Path:
     root = Path(__file__).resolve().parents[2]
@@ -25,6 +24,9 @@ def _find_project_root() -> Path:
 
     return root
 
+PROJECT_ROOT = _find_project_root()
+DB_FILENAME = "flyBackAndForth.sqlite"
+
 def resolve_inside_project(path: Path, root: Path = PROJECT_ROOT) -> Path:
     resolved = (root / path).resolve()
 
@@ -33,11 +35,20 @@ def resolve_inside_project(path: Path, root: Path = PROJECT_ROOT) -> Path:
 
     return resolved
 
+def load_env_file() -> None:
+    """Export .env to the process environment.
+
+    Settings reads only its own fields; LangChain (OPENAI_API_KEY, GOOGLE_API_KEY)
+    and LangSmith (LANGSMITH_*) read os.environ. Variables already set in the
+    shell win over .env.
+    """
+    load_dotenv(PROJECT_ROOT / ".env", override=False)
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
     serpapi_api_key: SecretStr | None = None
-    fly_back_and_forth_model: str = "openai:gpt-4o-mini"
+    fly_back_and_forth_model: str = "google_genai:gemini-3.1-flash-lite"
     fly_back_and_forth_provider: str = "fake"
     fly_back_and_forth_max_searches: int = Field(default=6, ge=1, le=50)
     fly_back_and_forth_cache_ttl_hours: float = Field(default=6, ge=0, le=24 * 7)
