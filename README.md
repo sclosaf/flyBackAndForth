@@ -55,45 +55,80 @@ What you can ask:
 | `src/fly_back_and_forth/tools/budget.py` | Hard cap on provider calls per run, to protect the API quota |
 | `src/fly_back_and_forth/storage/` | SQLite database: schema and migrations (`db.py`), cache and history (`store.py`) |
 | `src/fly_back_and_forth/app.py` | One agent run, recorded in the database from start to finish |
+| `src/fly_back_and_forth/llm.py` | Builds the LLM from `FLY_BACK_AND_FORTH_MODEL`, checks its key and package |
 | `config/search.yaml` | Your rules: metro areas, airport access costs, window, ranking |
-| `data/knowledge/` | Notes for the RAG step (Weekend 3) |
+| `run.sh` | Launcher: installs dependencies with uv, then runs the app or the tests |
 
 ## Setup
 
-```bash
-uv venv && uv pip install -e ".[dev,gemini]"   # or ",local" for Ollama
-cp .env.example .env                       # fill in the keys
-pytest                                     # runs fully offline
-```
-
-Run without any API key (fake flights, route and dates as flags, no LLM):
+Requirements: Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-flyBackAndForth -o STO -d VCE --from 2026-12-19                   # 7 days from the 19th
-flyBackAndForth -o ARN -d LON --from 2026-12-19 --to 2026-12-21 --max-stops 0
-flyBackAndForth -o STO -d MIL --from 2027-01-10 --optimize value --max 150
+cp .env.example .env     # then fill in the keys you need (see below)
+./run.sh test            # installs everything into .venv/ and runs the tests, fully offline
 ```
+
+`run.sh` installs or updates the dependencies on every start (fast when nothing changed),
+then runs the app with the arguments you give it. Everything stays inside the project:
+the environment in `.venv/`, uv's cache in `.uv-cache/`.
+
+Without the script: `uv sync --extra dev --extra gemini`, then `uv run flyBackAndForth ...`
+(add `--extra local` for Ollama).
+
+### Configuration (`.env`)
+
+| Variable | What it does |
+|---|---|
+| `FLY_BACK_AND_FORTH_PROVIDER` | `fake` (offline test data, default) or `serpapi` (real Google Flights data) |
+| `SERPAPI_API_KEY` | Needed with `serpapi`. Free plan at [serpapi.com](https://serpapi.com): 250 searches/month |
+| `FLY_BACK_AND_FORTH_MODEL` | LLM for plain-language requests, as `provider:model`: `google_genai:<model>` (default), `openai:<model>` or `ollama:<model>` |
+| `GOOGLE_API_KEY` | Needed with Gemini. Free tier key from [Google AI Studio](https://aistudio.google.com) |
+| `OPENAI_API_KEY` | Needed with OpenAI (prepaid credit required) |
+| `FLY_BACK_AND_FORTH_MAX_SEARCHES` | Hard cap of provider searches per run (default 6) |
+| `FLY_BACK_AND_FORTH_CACHE_TTL_HOURS` | Reuse a search for the same route and day if newer than this (default 6, 0 = off) |
+| `FLY_BACK_AND_FORTH_DATA_DIR` | Database folder, must be inside the project (default `var`) |
+| `LANGSMITH_*` | Optional tracing with LangSmith |
+
+Gemini model names change often: copy the exact id of a Flash or Flash-Lite model from AI Studio.
+A missing key or package is reported with what to do, before any request is made.
+
+## Usage
+
+Route and dates as flags (no LLM, no LLM key needed):
+
+```bash
+./run.sh -o ARN -d VCE --from 2026-12-19 --to 2026-12-19              # one route, one day
+./run.sh -o ARN,NYO -d VCE,TSF,TRS --from 2026-12-14 --to 2026-12-14  # 2 x 3 airports = 6 searches
+./run.sh -o ARN -d LON --from 2026-12-19 --to 2026-12-21 --max-stops 0
+./run.sh -o STO -d MIL --from 2027-01-10 --optimize value --max 150
+```
+
+In plain language (uses the LLM):
+
+```bash
+./run.sh "Stockholm to Venice on 19 December, direct only, under 150 euro"
+```
+
+**Searches are one way.** For a round trip, run the outbound and the return separately:
+
+```bash
+./run.sh -o ARN,NYO -d VCE,TSF,TRS --from 2026-12-14 --to 2026-12-14   # outbound
+./run.sh -o VCE,TSF,TRS -d ARN,NYO --from 2026-12-28 --to 2026-12-28   # return
+```
+
+**Mind the quota.** Each airport pair × day is one search: `STO -> VCE` over 7 days is
+3 × 1 × 7 = 21 searches, above the default cap of 6. When the plan is cut, the earliest
+days are searched completely first, and the output says what was skipped. Give exact
+dates and the airports you really want, especially with `serpapi`.
 
 Database commands:
 
 ```bash
-flyBackAndForth -o STO -d VCE --from 2026-12-19 --refresh   # ignore the cache, fetch again
-flyBackAndForth --stats                           # runs, searches, cache hit rate, quota used
-flyBackAndForth --history ARN-VCE                 # cheapest price seen per departure day
-flyBackAndForth --prune 90                        # delete runs older than 90 days
+./run.sh -o ARN -d VCE --from 2026-12-19 --to 2026-12-19 --refresh   # ignore the cache
+./run.sh --stats                 # runs, searches, cache hit rate, quota used
+./run.sh --history ARN-VCE       # cheapest price seen per departure day
+./run.sh --prune 90              # delete runs older than 90 days
 ```
-
-Run with real data: set `FLY_BACK_AND_FORTH_PROVIDER=serpapi`, `SERPAPI_API_KEY` and an LLM
-(`GOOGLE_API_KEY` with the default Gemini model, `OPENAI_API_KEY` with `openai:<model>`,
-or `FLY_BACK_AND_FORTH_MODEL=ollama:llama3.1` with Ollama running). A plain-language request:
-
-```bash
-flyBackAndForth "Stockholm to Venice the week before Christmas, direct only, under 150 euro"
-```
-
-Each airport pair × day is one search: `STO -> VCE` over 7 days is 21 searches, so keep
-`FLY_BACK_AND_FORTH_MAX_SEARCHES` in mind (SerpApi free plan: 250 searches/month).
-When the plan is cut, the earliest days are searched completely first.
 
 > Amadeus Self-Service, used in many tutorials, was shut down on 17 July 2026.
 > This project uses SerpApi's Google Flights engine.
